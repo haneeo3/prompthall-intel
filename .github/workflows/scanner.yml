@@ -1,0 +1,32 @@
+name: PromptHall scanner
+on:
+  workflow_dispatch:
+  schedule:
+    # Wake up periodically; each lead is checked only when its 3-hour interval is due.
+    - cron: '2,17,32,47 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: prompthall-scanner
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Check due leads
+        run: node src/hosted-cli.mjs run
+        env:
+          SCANNER_DATABASE_URL: ${{ secrets.SCANNER_DATABASE_URL }}
+          SCANNER_HEARTBEAT_URL: ${{ secrets.SCANNER_HEARTBEAT_URL }}
+          UPTIMEROBOT_PROSPECTS_ENABLED: ${{ vars.UPTIMEROBOT_PROSPECTS_ENABLED }}
+          UPTIMEROBOT_API_KEY: ${{ secrets.UPTIMEROBOT_API_KEY }}
