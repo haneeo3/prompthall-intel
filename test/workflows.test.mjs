@@ -1,5 +1,4 @@
-Get-ChildItem -Recurse -File -Filter *confirm* | Where-Object { $_.FullName -notmatch 'node_modules' }
-Get-Content .\README.mdimport test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import YAML from 'yaml';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import YAML from 'yaml';
 async function load(name){return YAML.parse(await fs.readFile(new URL(`../.github/workflows/${name}`,import.meta.url),'utf8'));}
 test('hosted workflow is scheduled, locked and uses secrets',async()=>{
   const w=await load('scanner.yml');assert.equal(w.on.schedule[0].cron,'2,17,32,47 * * * *');

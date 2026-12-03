@@ -97,6 +97,33 @@ async function requestOnce(input) {
   }));
 }
 
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+
+/**
+ * Fetch robots.txt, following up to 5 redirects, but only to /robots.txt on the same site
+ * (http/https and www/non-www variants). Every hop is revalidated by safeUrl and by the
+ * transport (public addresses only, per-origin spacing). In every other case the last
+ * redirect response is returned and the caller records ROBOTS_UNKNOWN.
+ */
+async function fetchRobots(robotUrl, transport) {
+  const siteOf = host => host.toLowerCase().replace(/^www[.]/, '');
+  const seen = new Set();
+  let url = new URL(robotUrl);
+  let res;
+  for (let hop = 0; hop <= 5; hop++) {
+    seen.add(url.href);
+    res = await transport(url.href);
+    if (!REDIRECT_STATUSES.includes(res.status)) return res;
+    const location = res.headers && res.headers.location;
+    if (!location) return res;
+    let next;
+    try { next = safeUrl(new URL(location, url).href); } catch { return res; }
+    if (next.pathname !== '/robots.txt' || siteOf(next.hostname) !== siteOf(url.hostname) || seen.has(next.href)) return res;
+    url = next;
+  }
+  return res;
+}
+
 /** GET a public page after checking robots.txt for each redirect origin. */
 export async function fetchPublicPage(input, { transport = requestOnce } = {}) {
   let current = safeUrl(input);
@@ -105,7 +132,7 @@ export async function fetchPublicPage(input, { transport = requestOnce } = {}) {
     if (visited.has(current.href)) throw Object.assign(new Error('Redirect loop'), { code: 'REDIRECT_LOOP' });
     visited.add(current.href);
     const robotUrl = new URL('/robots.txt', current.origin).href;
-    const robots = await transport(robotUrl);
+    const robots = await fetchRobots(robotUrl, transport);
     if (robots.status === 429) return { status: 429, headers: {}, body: '', finalUrl: current.href, reason: 'RATE_LIMITED' };
     if (robots.status !== 404 && robots.status !== 410) {
       if (robots.status !== 200) return { status: robots.status, headers: {}, body: '', finalUrl: current.href, reason: 'ROBOTS_UNKNOWN' };
